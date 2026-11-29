@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手旗マスター - 日本の手旗信号（カナ手旗）学習シミュレーター</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans JP & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* キャラクターの関節アニメーション用トランジション */
+        .arm-joint {
+            transition: transform var(--anim-duration, 320ms) cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* 爽やかな空とグラウンドのステージ背景 */
+        .sky-stage {
+            background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 76%, #cbd5e1 76.5%, #94a3b8 100%);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <!-- ミニ手旗アイコン -->
+                <div class="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shadow-inner shrink-0">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                        <path d="M5 19L19 5" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"/>
+                        <path d="M19 5L12 5L19 12Z" fill="#ef4444"/>
+                        <path d="M19 19L5 5" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+                        <path d="M5 5L12 5L5 12Z" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-wide leading-tight">手旗マスター</h1>
+                    <p class="text-[11px] text-slate-400">日本手旗信号（カナ手旗）標準教本準拠</p>
+                </div>
+            </div>
+
+            <!-- 視点切り替えトグル（受信者目線：正面 ／ 送信者目線：後ろ姿） -->
+            <button id="btn-view-toggle" type="button"
+                class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-95 transition border border-slate-600 rounded-full px-3.5 py-2 text-xs sm:text-sm font-bold shadow-sm">
+                <span id="view-indicator-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                <span id="view-label">受信者目線（正面）</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- 左カラム：手旗アニメーションステージ -->
+        <section class="lg:col-span-5 flex flex-col gap-3">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col">
+                
+                <!-- 現在のステータス表示バー -->
+                <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between gap-2 min-h-[58px]">
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <span class="text-xs text-slate-400 font-medium">文字</span>
+                        <span id="display-current-char" class="text-2xl font-black text-amber-400 min-w-[2.2rem] text-center bg-slate-900/80 px-2 py-0.5 rounded-lg border border-slate-700">ー</span>
+                    </div>
+                    <!-- 通常モード時の原画名・解説 -->
+                    <div id="status-pose-info" class="text-right overflow-hidden">
+                        <div class="flex items-center justify-end gap-1.5">
+                            <span id="display-pose-badge" class="text-[11px] font-black bg-sky-500/20 text-sky-300 border border-sky-400/30 px-2 py-0.5 rounded-md">原姿</span>
+                            <span id="display-pose-name" class="text-sm font-bold text-white truncate">原姿（基本姿勢）</span>
+                        </div>
+                        <div id="display-pose-desc" class="text-[11px] text-slate-300 truncate mt-0.5">右手(赤):真下 / 左手(白):真下</div>
+                    </div>
+                    <!-- クイズ未解答時のヒント隠し表示 -->
+                    <div id="status-quiz-hidden" class="hidden text-right">
+                        <span class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-3 py-1 rounded-full">
+                            <span>🔍 解読中（答えを隠しています）</span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- SVG キャラクターステージ -->
+                <div class="relative sky-stage w-full aspect-[4/3] sm:aspect-square max-h-[340px] lg:max-h-[380px] flex items-center justify-center overflow-hidden select-none">
+                    
+                    <!-- 視点ガイドバッジ -->
+                    <div id="stage-perspective-badge" class="absolute top-2.5 left-2.5 z-10 bg-slate-900/85 backdrop-blur-sm text-white text-[11px] px-2.5 py-1 rounded-full font-bold shadow-sm">
+                        正面（相手視点）：左＝赤旗(右手) / 右＝白旗(左手)
+                    </div>
+
+                    <!-- ステップ進行バッジ -->
+                    <div id="stage-step-badge" class="hidden absolute top-2.5 right-2.5 z-10 bg-amber-500 text-slate-950 text-xs font-black px-2.5 py-1 rounded-full shadow">
+                        1 / 2
+                    </div>
+
+                    <!-- キャラクターSVGコンテナ -->
+                    <div class="w-full h-full flex items-center justify-center">
+                        <!--
+                            キャラクターSVG座標系 (viewBox: 0 0 400 360)
+                            - 画面左側肩座標: (168, 138)
+                            - 画面右側肩座標: (232, 138)
+                            - 正面（受信者目線）：画面左＝右手（赤旗）、画面右＝左手（白旗）
+                            - 後ろ姿（送信者目線）：画面左＝左手（白旗）、画面右＝右手（赤旗）
+                        -->
+                        <svg id="semaphore-svg" viewBox="0 0 400 360" class="w-full h-full max-w-[360px] overflow-visible">
+                            <defs>
+                                <filter id="drop-shadow" x="-20%" y="-20%" width="140%" height="140%">
+                                    <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.22"/>
+                                </filter>
+                            </defs>
+
+                            <!-- 足元の影 -->
+                            <ellipse cx="200" cy="316" rx="52" ry="10" fill="rgba(15, 23, 42, 0.22)" />
+
+                            <!-- 脚 -->
+                            <g id="character-legs">
+                                <rect x="176" y="218" width="20" height="86" rx="8" fill="#1e293b" />
+                                <path d="M172 300 h26 a4 4 0 0 1 4 4 v8 a2 2 0 0 1 -2 2 h-30 a2 2 0 0 1 -2 -2 v-8 a4 4 0 0 1 4 -4 z" fill="#0f172a"/>
+                                <rect x="204" y="218" width="20" height="86" rx="8" fill="#1e293b" />
+                                <path d="M202 300 h26 a4 4 0 0 1 4 4 v8 a2 2 0 0 1 -2 2 h-30 a2 2 0 0 1 -2 -2 v-8 a4 4 0 0 1 4 -4 z" fill="#0f172a"/>
+                            </g>
+
+                            <!-- 胴体（正面） -->
+                            <g id="torso-front" filter="url(#drop-shadow)">
+                                <rect x="168" y="128" width="64" height="96" rx="16" fill="#2563eb" />
+                                <!-- セーラー襟（正面） -->
+                                <path d="M180 128 L200 156 L220 128 Z" fill="#ffffff" />
+                                <path d="M185 128 L200 149 L215 128 Z" fill="#1d4ed8" />
+                                <!-- ベルトとバックル -->
+                                <rect x="168" y="206" width="64" height="10" fill="#0f172a" />
+                                <rect x="194" y="205" width="12" height="12" rx="2" fill="#fbbf24" />
+                            </g>
+
+                            <!-- 胴体（後ろ姿・背面） -->
+                            <g id="torso-back" class="hidden" filter="url(#drop-shadow)">
+                                <rect x="168" y="128" width="64" height="96" rx="16" fill="#2563eb" />
+                                <!-- 背面セーラー襟（四角い襟＋白ライン） -->
+                                <path d="M176 128 L224 128 L222 162 L178 162 Z" fill="#1d4ed8" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+                                <line x1="182" y1="157" x2="218" y2="157" stroke="#ffffff" stroke-width="1.5" />
+                                <!-- 背中の中心縫い目 -->
+                                <line x1="200" y1="162" x2="200" y2="206" stroke="#1e40af" stroke-width="1.5" />
+                                <!-- ベルト背面 -->
+                                <rect x="168" y="206" width="64" height="10" fill="#0f172a" />
+                            </g>
+
+                            <!-- 頭部（正面） -->
+                            <g id="head-front" filter="url(#drop-shadow)">
+                                <rect x="191" y="114" width="18" height="18" rx="4" fill="#fed7aa" />
+                                <circle cx="200" cy="92" r="26" fill="#ffedd5" />
+                                <!-- 前髪・サイド髪 -->
+                                <path d="M174 88 C174 68, 226 68, 226 88 C226 80, 216 74, 200 74 C184 74, 174 80, 174 88 Z" fill="#1e293b" />
+                                <!-- 白い制帽（正面） -->
+                                <path d="M175 76 Q200 62 225 76 L222 82 Q200 74 178 82 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                                <rect x="177" y="79" width="46" height="4" rx="2" fill="#0f172a" />
+                                <!-- 目と口 -->
+                                <circle cx="191" cy="93" r="2.5" fill="#0f172a" />
+                                <circle cx="209" cy="93" r="2.5" fill="#0f172a" />
+                                <path d="M195 103 Q200 107 205 103" stroke="#9a3412" stroke-width="2" stroke-linecap="round" fill="none" />
+                            </g>
+
+                            <!-- 頭部（後ろ姿・後頭部） -->
+                            <g id="head-back" class="hidden" filter="url(#drop-shadow)">
+                                <!-- うなじ（首筋） -->
+                                <rect x="190" y="112" width="20" height="20" rx="4" fill="#fed7aa" />
+                                <!-- 耳 -->
+                                <circle cx="174" cy="94" r="4.5" fill="#fed7aa" />
+                                <circle cx="226" cy="94" r="4.5" fill="#fed7aa" />
+                                <!-- 後頭部 -->
+                                <circle cx="200" cy="92" r="26" fill="#1e293b" />
+                                <!-- 襟足ライン -->
+                                <path d="M180 110 Q200 115 220 110 L216 116 Q200 119 184 116 Z" fill="#0f172a" />
+                                <!-- 白い制帽（背面） -->
+                                <path d="M174 78 Q200 60 226 78 L224 84 Q200 76 176 84 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                                <rect x="176" y="81" width="48" height="3.5" rx="1.5" fill="#334155" />
+                            </g>
+
+                            <!-- 【画面左側の腕】肩座標: (168, 138) -->
+                            <g id="screen-left-shoulder" class="arm-joint" style="transform-origin: 168px 138px; transform: rotate(-172deg);">
+                                <rect x="160" y="96" width="16" height="46" rx="8" fill="#2563eb" />
+                                <g id="screen-left-elbow" class="arm-joint" style="transform-origin: 168px 98px; transform: rotate(0deg);">
+                                    <rect x="161" y="56" width="14" height="44" rx="7" fill="#ffedd5" />
+                                    <g id="screen-left-wrist" class="arm-joint" style="transform-origin: 168px 56px; transform: rotate(0deg);">
+                                        <!-- 旗竿 -->
+                                        <line x1="168" y1="64" x2="168" y2="-28" stroke="#78350f" stroke-width="4.5" stroke-linecap="round" />
+                                        <!-- 旗布（外側＝左向き） -->
+                                        <path id="screen-left-flag-cloth" d="M168 -26 L124 -26 L124 14 L168 14 Z" fill="#ef4444" stroke="#b91c1c" stroke-width="1.5" stroke-linejoin="round" />
+                                        <!-- 拳 -->
+                                        <circle cx="168" cy="56" r="7" fill="#fed7aa" stroke="#ea580c" stroke-width="1" />
+                                    </g>
+                                </g>
+                            </g>
+
+                            <!-- 【画面右側の腕】肩座標: (232, 138) -->
+                            <g id="screen-right-shoulder" class="arm-joint" style="transform-origin: 232px 138px; transform: rotate(172deg);">
+                                <rect x="224" y="96" width="16" height="46" rx="8" fill="#2563eb" />
+                                <g id="screen-right-elbow" class="arm-joint" style="transform-origin: 232px 98px; transform: rotate(0deg);">
+                                    <rect x="225" y="56" width="14" height="44" rx="7" fill="#ffedd5" />
+                                    <g id="screen-right-wrist" class="arm-joint" style="transform-origin: 232px 56px; transform: rotate(0deg);">
+                                        <!-- 旗竿 -->
+                                        <line x1="232" y1="64" x2="232" y2="-28" stroke="#78350f" stroke-width="4.5" stroke-linecap="round" />
+                                        <!-- 旗布（外側＝右向き） -->
+                                        <path id="screen-right-flag-cloth" d="M232 -26 L276 -26 L276 14 L232 14 Z" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round" />
+                                        <!-- 拳 -->
+                                        <circle cx="232" cy="56" r="7" fill="#fed7aa" stroke="#ea580c" stroke-width="1" />
+                                    </g>
+                                </g>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- 再生コントロール＆速度スライダー（画像の下のエリア） -->
+                <div class="p-3.5 bg-white border-t border-slate-200 flex flex-col gap-3">
+                    <!-- シーケンスの視覚的タイムライン（クイズ未解答時は完全に非表示） -->
+                    <div id="sequence-pills-wrapper">
+                        <div id="sequence-pills" class="flex items-center gap-1.5 overflow-x-auto py-1 min-h-[34px]">
+                            <span class="text-xs text-slate-400">テキストを入力するか、一覧から文字を選んでください</span>
+                        </div>
+                    </div>
+
+                    <!-- 再生ボタン群 & 速度調整 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                        <div id="normal-playback-controls" class="flex items-center gap-1.5 flex-wrap">
+                            <button id="btn-play" type="button" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-sm transition">
+                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                <span>再生</span>
+                            </button>
+                            <button id="btn-pause" type="button" disabled class="bg-amber-500 hover:bg-amber-600 disabled:opacity-40 active:scale-95 text-white font-bold px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-sm transition">
+                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                <span>一時停止</span>
+                            </button>
+                            <button id="btn-step" type="button" title="1動作ずつコマ送り" class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 active:scale-95 text-indigo-800 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1 transition">
+                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                                <span>コマ送り</span>
+                            </button>
+                            <button id="btn-stop" type="button" class="bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-bold px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1 transition">
+                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+                                <span>原姿</span>
+                            </button>
+                            <!-- 五十音・原画タブ用などの再確認用「もう一度見る」ボタン -->
+                            <button id="btn-chart-replay" type="button" class="hidden bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1 shadow-sm transition">
+                                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                                <span>もう一度見る</span>
+                            </button>
+                        </div>
+
+                        <!-- クイズモード専用の「もう一度見る」ボタン -->
+                        <div id="quiz-stage-controls" class="hidden items-center gap-1.5">
+                            <button id="btn-stage-quiz-replay" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition">
+                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                                <span>もう一度見る</span>
+                            </button>
+                        </div>
+
+                        <!-- 速度スライダー -->
+                        <div class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl ml-auto">
+                            <span class="text-xs font-bold text-slate-600">速度</span>
+                            <input id="speed-slider" type="range" min="0.5" max="2.0" step="0.25" value="1.0" class="w-20 sm:w-24 accent-blue-600 cursor-pointer">
+                            <span id="speed-value" class="text-xs font-mono font-bold text-blue-700 w-9 text-right">1.0x</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右カラム：モード切り替えタブ（送信・再生 / 五十音・原画一覧 / 解読クイズ） -->
+        <section class="lg:col-span-7 flex flex-col gap-3">
+            <!-- ナビゲーションタブ -->
+            <div class="bg-slate-200/80 p-1 rounded-2xl grid grid-cols-3 gap-1">
+                <button data-tab="text" class="tab-btn bg-white text-slate-900 shadow-sm font-bold py-2.5 px-2 rounded-xl text-xs sm:text-sm transition">
+                    送信・再生
+                </button>
+                <button data-tab="chart" class="tab-btn text-slate-600 hover:text-slate-900 font-bold py-2.5 px-2 rounded-xl text-xs sm:text-sm transition">
+                    五十音・原画一覧
+                </button>
+                <button data-tab="quiz" class="tab-btn text-slate-600 hover:text-slate-900 font-bold py-2.5 px-2 rounded-xl text-xs sm:text-sm transition">
+                    解読クイズ
+                </button>
+            </div>
+
+            <!-- タブ1：テキスト変換・連続再生モード -->
+            <div id="panel-text" class="tab-panel bg-white rounded-2xl shadow-md border border-slate-200 p-4 flex flex-col gap-4">
+                <div>
+                    <label for="text-input" class="block text-sm font-bold text-slate-700 mb-1.5">
+                        送信したい言葉を入力（カタカナ・ひらがな・数字）
+                    </label>
+                    <div class="flex gap-2">
+                        <input id="text-input" type="text" value="コンニチハ" maxlength="30" placeholder="例：コンニチハ、ボーイスカウト、123"
+                            class="flex-1 border-2 border-slate-300 focus:border-blue-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-base font-bold tracking-wider">
+                        <button id="btn-clear-text" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold px-3.5 rounded-xl text-xs transition">
+                            クリア
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1.5">
+                        ※ひらがなは自動でカタカナに変換されます。文字の区切りには自動的に「原姿」が挿入されます。
+                    </p>
+                </div>
+
+                <!-- サンプル単語ボタン -->
+                <div>
+                    <div class="text-xs font-bold text-slate-500 mb-2">サンプル単語・例文（タップですぐに再生）：</div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="preset-btn bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" data-text="コンニチハ">コンニチハ</button>
+                        <button type="button" class="preset-btn bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" data-text="ボーイスカウト">ボーイスカウト</button>
+                        <button type="button" class="preset-btn bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" data-text="ソナエヨツネニ">ソナエヨツネニ</button>
+                        <button type="button" class="preset-btn bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" data-text="ガンバレ">ガンバレ（濁音）</button>
+                        <button type="button" class="preset-btn bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" data-text="123">123（数字）</button>
+                    </div>
+                </div>
+
+                <!-- 現在の文字列キュー表示 -->
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                    <div class="text-xs font-bold text-slate-500 mb-2">再生キュー（文字をタップするとその位置から再生）：</div>
+                    <div id="char-queue-container" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <!-- 学習ポイントガイド -->
+                <div class="bg-amber-50/90 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 leading-relaxed">
+                    <span class="font-bold">💡 視点と原画のポイント：</span>
+                    右上のボタンで<span class="font-bold underline">「受信者目線（正面）」</span>と<span class="font-bold underline">「送信者目線（後ろ姿）」</span>を切り替えられます。第1原画は「両手を左右水平に伸ばす一文字」、第11原画（「ク」や「タ」の1画目）は「左斜め上45度の構えから右斜め下45度への振り下ろし動作」で表現されます。
+                </div>
+            </div>
+
+            <!-- タブ2：五十音・原画一覧タブ -->
+            <div id="panel-chart" class="tab-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-4 flex flex-col gap-4">
+                
+                <!-- 基本原画（原姿＋第0〜14原画＋逆2）ミニチュアSVG図解一覧 -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <span class="w-2 h-4 bg-red-500 rounded-full inline-block"></span>
+                            基本原画（原姿＋第0〜第14原画＋逆2）
+                        </h2>
+                        <span id="chart-view-indicator" class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">正面表示中</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-2.5">カードをタップするとメインステージでその原画のポーズ・動作を再生します。</p>
+                    <div id="kihon-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+                </div>
+
+                <hr class="border-slate-200">
+
+                <!-- 五十音・濁音・半濁音・数字ボタン一覧 -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <span class="w-2 h-4 bg-blue-600 rounded-full inline-block"></span>
+                            五十音・数字一覧（タップで単発再生）
+                        </h2>
+                        <div class="flex gap-1">
+                            <button type="button" class="chart-filter-btn bg-blue-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg" data-filter="seion">清音</button>
+                            <button type="button" class="chart-filter-btn bg-slate-100 text-slate-600 text-xs font-bold px-2.5 py-1 rounded-lg" data-filter="dakuon">濁・半濁</button>
+                            <button type="button" class="chart-filter-btn bg-slate-100 text-slate-600 text-xs font-bold px-2.5 py-1 rounded-lg" data-filter="number">数字</button>
+                        </div>
+                    </div>
+
+                    <!-- 清音グリッド -->
+                    <div id="kana-grid-seion" class="grid grid-cols-5 gap-1.5"></div>
+                    <!-- 濁音・半濁音グリッド -->
+                    <div id="kana-grid-dakuon" class="hidden grid-cols-5 gap-1.5"></div>
+                    <!-- 数字グリッド -->
+                    <div id="kana-grid-number" class="hidden grid-cols-5 gap-1.5"></div>
+                </div>
+            </div>
+
+            <!-- タブ3：解読クイズタブ（ステップ式：解答前は選択肢のみ表示し、解答後に判定・詳細解説・次へボタンを表示） -->
+            <div id="panel-quiz" class="tab-panel hidden bg-white rounded-2xl shadow-md border border-slate-200 p-4 flex flex-col gap-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3.5 py-2.5 rounded-xl">
+                    <div>
+                        <span class="text-xs font-bold text-slate-500">連続正解スコア</span>
+                        <div class="text-lg font-black text-blue-700"><span id="quiz-score">0</span> 問連続</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="quiz-level" class="bg-white border border-slate-300 rounded-lg text-xs font-bold px-2.5 py-1.5 text-slate-700">
+                            <option value="seion">出題：五十音（清音）</option>
+                            <option value="all">出題：全文字（濁音・数字含む）</option>
+                        </select>
+                        <button id="btn-quiz-replay" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                            <span>もう一度見る</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="text-center py-1">
+                    <p class="text-sm sm:text-base font-bold text-slate-800 mb-1">キャラクターが送っている文字は何でしょう？</p>
+                    <p class="text-xs text-slate-500">旗の動きをよく見て、下の4択から答えを選んでください</p>
+                </div>
+
+                <!-- 4択ボタン -->
+                <div id="quiz-options" class="grid grid-cols-2 gap-2.5"></div>
+
+                <!-- 解答後に初めて表示される判定＆詳細原画解説カード -->
+                <div id="quiz-result-container" class="hidden flex flex-col gap-3">
+                    <!-- 正解・不正解バナー -->
+                    <div id="quiz-feedback" class="rounded-xl p-3.5 text-center font-black text-base shadow-sm"></div>
+
+                    <!-- 詳細な原画解説カード -->
+                    <div id="quiz-explanation-card" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-500">送信の構成（原画シーケンス）</span>
+                            <span id="quiz-exp-sequence" class="text-xs font-black text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full"></span>
+                        </div>
+                        <ul id="quiz-exp-details" class="text-xs text-slate-700 space-y-1.5 border-t border-slate-200 pt-2"></ul>
+                    </div>
+
+                    <!-- 次の問題へボタン -->
+                    <button id="btn-quiz-next" type="button" class="w-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold py-3.5 rounded-xl shadow transition text-sm sm:text-base">
+                        次の問題へ →
+                    </button>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- フッター -->
+    <footer class="text-center text-xs text-slate-400 py-4">
+        手旗マスター - 日本手旗信号（カナ手旗）学習シミュレーター
+    </footer>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 標準教本（日本船舶信号法・ボーイスカウト日本連盟）準拠の正確な原画定義
+         * ============================================================================
+         * 【基準座標系：受信者（正面）から見た角度】
+         * - 0度 = 真上（12時方向）
+         * - マイナス(-) = 画面左側（受信者から見て左方向 ＝ 送信者の右手側）
+         * - プラス(+)   = 画面右側（受信者から見て右方向 ＝ 送信者の左手側）
+         */
+        const POSES = {
+            'GENSHI': {
+                id: 'GENSHI',
+                name: '原姿（基本姿勢）',
+                shortName: '原姿',
+                desc: '両手を垂直に垂らす',
+                rShoulder: -172, rElbow: 0,
+                lShoulder: 172,  lElbow: 0
+            },
+
+            '0': {
+                id: '0',
+                name: '第0原画（赤旗を回す）',
+                shortName: '第0',
+                desc: '左手(白)垂らし / 赤旗（右手）を肩から大きく1周回してから原姿に戻ります。',
+                rShoulder: -172, rElbow: 0, 
+                lShoulder: 172, lElbow: 0, 
+                isZeroSpin: true
+            },
+            '1': {
+                id: '1',
+                name: '第1原画',
+                shortName: '第1',
+                desc: '両手を左右水平一直線に出す（一文字）',
+                rShoulder: -90, rElbow: 0,
+                lShoulder: 90,  lElbow: 0
+            },
+            '2': {
+                id: '2',
+                name: '第2原画',
+                shortName: '第2',
+                desc: '右手(赤)垂直上 / 左手(白)垂直下',
+                rShoulder: -4,  rElbow: 0,
+                lShoulder: 172, lElbow: 0
+            },
+            'R2': {
+                id: 'R2',
+                name: '逆第2原画',
+                shortName: '逆2',
+                desc: '左手(白)垂直上 / 右手(赤)垂直下',
+                rShoulder: -172, rElbow: 0,
+                lShoulder: 4,    lElbow: 0
+            },
+            '3': {
+                id: '3',
+                name: '第3原画',
+                shortName: '第3',
+                desc: '左手(白)左斜め上45° / 右手(赤)右斜め下45°（「ノ」の字）',
+                rShoulder: -135, rElbow: 0,
+                lShoulder: 45,   lElbow: 0
+            },
+            '4': {
+                id: '4',
+                name: '第4原画',
+                shortName: '第4',
+                desc: '右手(赤)右斜め上45° / 左手(白)左斜め下45°',
+                rShoulder: -45, rElbow: 0,
+                lShoulder: 135, lElbow: 0
+            },
+            '5': {
+                id: '5',
+                name: '第5原画',
+                shortName: '第5',
+                desc: '両手を頭上で交差する',
+                rShoulder: -7, rElbow: 56,
+                lShoulder: 7,  lElbow: -56
+            },
+            '6': {
+                id: '6',
+                name: '第6原画',
+                shortName: '第6',
+                desc: '右手(赤)右水平 / 左手(白)頭上から右水平（「ニ」の字）',
+                rShoulder: -90, rElbow: 0,
+                lShoulder: -24, lElbow: -66
+            },
+            '7': {
+                id: '7',
+                name: '第7原画',
+                shortName: '第7',
+                desc: '右手(赤)垂直上 / 左手(白)左水平（「ク」の字）',
+                rShoulder: -4, rElbow: 0,
+                lShoulder: 90, lElbow: 0
+            },
+            '8': {
+                id: '8',
+                name: '第8原画',
+                shortName: '第8',
+                desc: '右手(赤)右水平 / 左手(白)垂直下',
+                rShoulder: -90, rElbow: 0,
+                lShoulder: 172, lElbow: 0
+            },
+            '9': {
+                id: '9',
+                name: '第9原画',
+                shortName: '第9',
+                desc: '右手(赤)右水平 / 左手(白)その約35°下（「フ」の字）',
+                rShoulder: -90,  rElbow: 0,
+                lShoulder: -125, lElbow: 0
+            },
+            '10': {
+                id: '10',
+                name: '第10原画',
+                shortName: '第10',
+                desc: '両手を左右斜め上45°に上げる（「ハ」の字）',
+                rShoulder: -45, rElbow: 0,
+                lShoulder: 45,  lElbow: 0
+            },
+            '11_READY': {
+                id: '11_READY',
+                name: '第11原画（構え）',
+                shortName: '第11構',
+                desc: '両手を左斜め上45°に構える',
+                rShoulder: 32, rElbow: 13,
+                lShoulder: 45, lElbow: 0
+            },
+            '11': {
+                id: '11',
+                name: '第11原画',
+                shortName: '第11',
+                desc: '左斜め上45°の構えから右斜め下45°へ振り下ろす（「ク」の字）',
+                rShoulder: -135, rElbow: 0,
+                lShoulder: -122, lElbow: -13
+            },
+            '12': {
+                id: '12',
+                name: '第12原画',
+                shortName: '第12',
+                desc: '両手を垂直に上げる（「リ」の字）',
+                rShoulder: -4, rElbow: 0,
+                lShoulder: 4,  lElbow: 0
+            },
+            '13': {
+                id: '13',
+                name: '第13原画（濁点）',
+                shortName: '第13',
+                desc: '左手(白)左斜め上45° / 右手(赤)垂直下（濁点）',
+                rShoulder: -172, rElbow: 0,
+                lShoulder: 45,   lElbow: 0
+            },
+            '14': {
+                id: '14',
+                name: '第14原画（半濁点）',
+                shortName: '第14',
+                desc: '右手(赤)右斜め上45° / 左手(白)垂直下（半濁点）',
+                rShoulder: -45, rElbow: 0,
+                lShoulder: 172, lElbow: 0
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 2. 五十音・濁音・半濁音・数字辞書（標準教本シーケンス準拠）
+         * ============================================================================
+         */
+        const KANA_DICTIONARY = {
+            // ア行
+            'ア': ['9', '3'],
+            'イ': ['3', '2'],
+            'ウ': ['6', '9'],
+            'エ': ['1', 'R2', '1'],
+            'オ': ['1', '2', '3'],
+            // カ行
+            'カ': ['8', '3'],
+            'キ': ['6', '2'],
+            'ク': ['11'],
+            'ケ': ['7', '3'],
+            'コ': ['8', '1'],
+            // サ行
+            'サ': ['1', '12'],
+            'シ': ['5', '7'],
+            'ス': ['1', '2', '5'],
+            'セ': ['9', '7'],
+            'ソ': ['5', '3'],
+            // タ行
+            'タ': ['11', '5'],
+            'チ': ['7', 'R2'],
+            'ツ': ['12', '3'],
+            'テ': ['6', '3'],
+            'ト': ['2', '5'],
+            // ナ行
+            'ナ': ['1', '3'],
+            'ニ': ['6'],
+            'ヌ': ['9', '4'],
+            'ネ': ['9', '2', '4'],
+            'ノ': ['3'],
+            // ハ行
+            'ハ': ['10'],
+            'ヒ': ['1', '7'],
+            'フ': ['9'],
+            'ヘ': ['4'],
+            'ホ': ['1', '2', '10'],
+            // マ行
+            'マ': ['9', '5'],
+            'ミ': ['6', '1'],
+            'ム': ['7', '5'],
+            'メ': ['3', '5'],
+            'モ': ['6', '7'],
+            // ヤ行
+            'ヤ': ['8', '4'],
+            'ユ': ['9', '1'],
+            'ヨ': ['8', '6'],
+            // ラ行
+            'ラ': ['5', '9'],
+            'リ': ['12'],
+            'ル': ['3', '7'],
+            'レ': ['7'],
+            'ロ': ['7', '8'],
+            // ワ行・ン・長音
+            'ワ': ['2', '9'],
+            'ヲ': ['1', '9'],
+            'ン': ['5', '1'],
+            'ー': ['1']
+        };
+
+        // 濁音（第13原画）・半濁音（第14原画）マッピング
+        const DAKUON_MAP = {
+            'ガ': ['カ', '13'], 'ギ': ['キ', '13'], 'グ': ['ク', '13'], 'ゲ': ['ケ', '13'], 'ゴ': ['コ', '13'],
+            'ザ': ['サ', '13'], 'ジ': ['シ', '13'], 'ズ': ['ス', '13'], 'ゼ': ['セ', '13'], 'ゾ': ['ソ', '13'],
+            'ダ': ['タ', '13'], 'ヂ': ['チ', '13'], 'ヅ': ['ツ', '13'], 'デ': ['テ', '13'], 'ド': ['ト', '13'],
+            'バ': ['ハ', '13'], 'ビ': ['ヒ', '13'], 'ブ': ['フ', '13'], 'ベ': ['ヘ', '13'], 'ボ': ['ホ', '13'],
+            'パ': ['ハ', '14'], 'ピ': ['ヒ', '14'], 'プ': ['フ', '14'], 'ペ': ['ヘ', '14'], 'ポ': ['ホ', '14']
+        };
+
+        // 数字（1〜9, 0）
+        const NUMBER_DICTIONARY = {
+            '1': ['1'],
+            '2': ['2'],
+            '3': ['3'],
+            '4': ['4'],
+            '5': ['5'],
+            '6': ['6'],
+            '7': ['7'],
+            '8': ['8'],
+            '9': ['9'],
+            '0': ['0']
+        };
+
+        // 小書き文字の正規化マップ
+        const SMALL_KANA_MAP = {
+            'ァ': 'ア', 'ィ': 'イ', 'ゥ': 'ウ', 'ェ': 'エ', 'ォ': 'オ',
+            'ッ': 'ツ', 'ャ': 'ヤ', 'ュ': 'ユ', 'ョ': 'ヨ', 'ヮ': 'ワ'
+        };
+
+        function getPoseSequenceForChar(char) {
+            if (KANA_DICTIONARY[char]) return [...KANA_DICTIONARY[char]];
+            if (DAKUON_MAP[char]) {
+                const [baseChar, mark] = DAKUON_MAP[char];
+                // 濁音・半濁音は清音を打った後、一度「原姿」に戻ってから第13原画・第14原画を送る
+                return [...KANA_DICTIONARY[baseChar], 'GENSHI', mark];
+            }
+            if (NUMBER_DICTIONARY[char]) return [...NUMBER_DICTIONARY[char]];
+            return null;
+        }
+
+        function normalizeInputText(rawText) {
+            let text = rawText.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+            text = text.replace(/[\u3041-\u3096]/g, s => String.fromCharCode(s.charCodeAt(0) + 0x60));
+            
+            const result = [];
+            for (let ch of text) {
+                if (SMALL_KANA_MAP[ch]) ch = SMALL_KANA_MAP[ch];
+                if (getPoseSequenceForChar(ch)) {
+                    result.push(ch);
+                }
+            }
+            return result;
+        }
+
+        /**
+         * ============================================================================
+         * 3. アプリケーション状態 & アニメーションエンジン
+         * ============================================================================
+         */
+        const state = {
+            isBackView: false,         // false: 受信者目線（正面）, true: 送信者目線（後ろ姿）
+            currentPoseId: 'GENSHI',
+            currentCharLabel: 'ー',
+            currentStepInfo: null,
+            speed: 1.0,
+            isPlaying: false,
+            isPaused: false,
+            timeline: [],
+            currentTimelineIdx: 0,
+            timerId: null,
+            swingTimerId: null,
+            zeroSpinRafId: null,
+            activeTab: 'text',
+            quizAnswer: null,
+            quizScore: 0,
+            quizAnswered: false
+        };
+
+        const el = {
+            screenLeftShoulder: document.getElementById('screen-left-shoulder'),
+            screenLeftElbow: document.getElementById('screen-left-elbow'),
+            screenLeftWrist: document.getElementById('screen-left-wrist'),
+            screenLeftFlag: document.getElementById('screen-left-flag-cloth'),
+            screenRightShoulder: document.getElementById('screen-right-shoulder'),
+            screenRightElbow: document.getElementById('screen-right-elbow'),
+            screenRightWrist: document.getElementById('screen-right-wrist'),
+            screenRightFlag: document.getElementById('screen-right-flag-cloth'),
+            torsoFront: document.getElementById('torso-front'),
+            torsoBack: document.getElementById('torso-back'),
+            headFront: document.getElementById('head-front'),
+            headBack: document.getElementById('head-back'),
+            viewBtn: document.getElementById('btn-view-toggle'),
+            viewLabel: document.getElementById('view-label'),
+            viewDot: document.getElementById('view-indicator-dot'),
+            perspectiveBadge: document.getElementById('stage-perspective-badge'),
+            chartViewIndicator: document.getElementById('chart-view-indicator'),
+            stepBadge: document.getElementById('stage-step-badge'),
+            displayChar: document.getElementById('display-current-char'),
+            statusPoseInfo: document.getElementById('status-pose-info'),
+            statusQuizHidden: document.getElementById('status-quiz-hidden'),
+            displayPoseBadge: document.getElementById('display-pose-badge'),
+            displayPoseName: document.getElementById('display-pose-name'),
+            displayPoseDesc: document.getElementById('display-pose-desc'),
+            sequencePillsWrapper: document.getElementById('sequence-pills-wrapper'),
+            sequencePills: document.getElementById('sequence-pills'),
+            normalPlaybackControls: document.getElementById('normal-playback-controls'),
+            quizStageControls: document.getElementById('quiz-stage-controls'),
+            btnPlay: document.getElementById('btn-play'),
+            btnPause: document.getElementById('btn-pause'),
+            btnStep: document.getElementById('btn-step'),
+            btnStop: document.getElementById('btn-stop'),
+            speedSlider: document.getElementById('speed-slider'),
+            speedValue: document.getElementById('speed-value'),
+            textInput: document.getElementById('text-input'),
+            charQueue: document.getElementById('char-queue-container')
+        };
+
+        /**
+         * クイズ未解答時に原画番号や解説を完全に隠し、解答後または通常モード時に再表示する
+         */
+        function syncQuizSpoilerVisibility() {
+            const isQuizConcealed = (state.activeTab === 'quiz' && !state.quizAnswered);
+
+            if (isQuizConcealed) {
+                // 答えや解説・原画番号をすべて隠蔽
+                el.displayChar.textContent = '？';
+                el.statusPoseInfo.classList.add('hidden');
+                el.statusQuizHidden.classList.remove('hidden');
+                el.sequencePillsWrapper.classList.add('hidden');
+                el.normalPlaybackControls.classList.add('hidden');
+                el.quizStageControls.classList.remove('hidden');
+                el.quizStageControls.classList.add('flex');
+            } else {
+                // 通常表示またはクイズ解答後の種明かし表示
+                el.statusPoseInfo.classList.remove('hidden');
+                el.statusQuizHidden.classList.add('hidden');
+                el.sequencePillsWrapper.classList.remove('hidden');
+                if (state.activeTab === 'quiz') {
+                    el.normalPlaybackControls.classList.add('hidden');
+                    el.quizStageControls.classList.remove('hidden');
+                    el.quizStageControls.classList.add('flex');
+                } else {
+                    el.normalPlaybackControls.classList.remove('hidden');
+                    el.quizStageControls.classList.add('hidden');
+                    el.quizStageControls.classList.remove('flex');
+                }
+            }
+        }
+
+        /**
+         * 視点モード（受信者目線：正面 ／ 送信者目線：後ろ姿）に応じて外観と旗の左右を切り替える
+         */
+        function updateCharacterAppearance() {
+            if (state.isBackView) {
+                // 【送信者目線：後ろ姿】
+                el.torsoFront.classList.add('hidden');
+                el.headFront.classList.add('hidden');
+                el.torsoBack.classList.remove('hidden');
+                el.headBack.classList.remove('hidden');
+
+                // 後ろ姿では、画面左側が「左手（白旗）」、画面右側が「右手（赤旗）」
+                el.screenLeftFlag.setAttribute('fill', '#ffffff');
+                el.screenLeftFlag.setAttribute('stroke', '#64748b');
+                el.screenRightFlag.setAttribute('fill', '#ef4444');
+                el.screenRightFlag.setAttribute('stroke', '#b91c1c');
+
+                el.viewLabel.textContent = '送信者目線（後ろ姿）';
+                el.viewDot.classList.replace('bg-emerald-400', 'bg-amber-400');
+                el.perspectiveBadge.textContent = '後ろ姿（自分視点）：左＝白旗(左手) / 右＝赤旗(右手)';
+                el.chartViewIndicator.textContent = '後ろ姿表示中';
+            } else {
+                // 【受信者目線：正面】
+                el.torsoFront.classList.remove('hidden');
+                el.headFront.classList.remove('hidden');
+                el.torsoBack.classList.add('hidden');
+                el.headBack.classList.add('hidden');
+
+                // 正面では、画面左側が「右手（赤旗）」、画面右側が「左手（白旗）」
+                el.screenLeftFlag.setAttribute('fill', '#ef4444');
+                el.screenLeftFlag.setAttribute('stroke', '#b91c1c');
+                el.screenRightFlag.setAttribute('fill', '#ffffff');
+                el.screenRightFlag.setAttribute('stroke', '#64748b');
+
+                el.viewLabel.textContent = '受信者目線（正面）';
+                el.viewDot.classList.replace('bg-amber-400', 'bg-emerald-400');
+                el.perspectiveBadge.textContent = '正面（相手視点）：左＝赤旗(右手) / 右＝白旗(左手)';
+                el.chartViewIndicator.textContent = '正面表示中';
+            }
+        }
+
+        function setArmAngles(poseObj, customTransitionMs = null) {
+            if (state.zeroSpinRafId) {
+                cancelAnimationFrame(state.zeroSpinRafId);
+                state.zeroSpinRafId = null;
+            }
+
+            const transitionMs = customTransitionMs !== null ? customTransitionMs : Math.round(320 / state.speed);
+            document.documentElement.style.setProperty('--anim-duration', `${transitionMs}ms`);
+
+            el.screenLeftShoulder.classList.add('arm-joint');
+            el.screenRightShoulder.classList.add('arm-joint');
+
+            // 毎回のポーズ適用時に残留属性・変数をクリア
+            el.screenLeftShoulder.removeAttribute('transform');
+            el.screenRightShoulder.removeAttribute('transform');
+            el.screenLeftShoulder.style.transform = '';
+            el.screenRightShoulder.style.transform = '';
+
+            if (poseObj.isZeroSpin) {
+                const duration = Math.max(500, Math.round(900 / state.speed));
+                const startTime = performance.now();
+
+                if (!state.isBackView) {
+                    // 正面（受信者目線）：画面左側（右手・赤旗）の正しい原姿位置(-172deg)からスタートし、肩 (168, 138) を中心に逆回転で1周する
+                    el.screenRightShoulder.style.transform = `rotate(${poseObj.lShoulder}deg)`;
+                    el.screenRightElbow.style.transform = `rotate(${poseObj.lElbow}deg)`;
+                    el.screenLeftElbow.style.transform = `rotate(0deg)`;
+                    el.screenLeftShoulder.classList.remove('arm-joint');
+
+                    const animateSpinFront = (now) => {
+                        const progress = Math.min((now - startTime) / duration, 1);
+                        const ease = progress < 0.5
+                            ? 2 * progress * progress
+                            : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+                        // 原姿の位置(-172deg)から 0deg を経由して -360deg へ逆回転
+                        const currentDeg = -172 - (360 * ease);
+                        el.screenLeftShoulder.style.transform = `rotate(${currentDeg}deg)`;
+                        el.screenLeftShoulder.setAttribute('transform', `rotate(${currentDeg}, 168, 138)`);
+
+                        if (progress < 1) {
+                            state.zeroSpinRafId = requestAnimationFrame(animateSpinFront);
+                        } else {
+                            el.screenLeftShoulder.removeAttribute('transform');
+                            el.screenLeftShoulder.style.transform = `rotate(-172deg)`;
+                            state.zeroSpinRafId = null;
+                        }
+                    };
+                    state.zeroSpinRafId = requestAnimationFrame(animateSpinFront);
+                } else {
+                    // 後ろ姿（送信者目線）：正しい原姿位置(172deg)からスタート
+                    el.screenLeftShoulder.style.transform = `rotate(${-poseObj.lShoulder}deg)`;
+                    el.screenLeftElbow.style.transform = `rotate(${-poseObj.lElbow}deg)`;
+                    el.screenRightElbow.style.transform = `rotate(0deg)`;
+                    el.screenRightShoulder.classList.remove('arm-joint');
+
+                    const animateSpinBack = (now) => {
+                        const progress = Math.min((now - startTime) / duration, 1);
+                        const ease = progress < 0.5
+                            ? 2 * progress * progress
+                            : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+                        const currentDeg = 172 + (360 * ease);
+                        el.screenRightShoulder.style.transform = `rotate(${currentDeg}deg)`;
+                        el.screenRightShoulder.setAttribute('transform', `rotate(${currentDeg}, 232, 138)`);
+
+                        if (progress < 1) {
+                            state.zeroSpinRafId = requestAnimationFrame(animateSpinBack);
+                        } else {
+                            el.screenRightShoulder.removeAttribute('transform');
+                            el.screenRightShoulder.style.transform = `rotate(172deg)`;
+                            state.zeroSpinRafId = null;
+                        }
+                    };
+                    state.zeroSpinRafId = requestAnimationFrame(animateSpinBack);
+                }
+                return;
+            }
+
+            if (!state.isBackView) {
+                el.screenLeftShoulder.style.transform = `rotate(${poseObj.rShoulder}deg)`;
+                el.screenLeftElbow.style.transform = `rotate(${poseObj.rElbow}deg)`;
+
+                el.screenRightShoulder.style.transform = `rotate(${poseObj.lShoulder}deg)`;
+                el.screenRightElbow.style.transform = `rotate(${poseObj.lElbow}deg)`;
+            } else {
+                el.screenLeftShoulder.style.transform = `rotate(${-poseObj.lShoulder}deg)`;
+                el.screenLeftElbow.style.transform = `rotate(${-poseObj.lElbow}deg)`;
+
+                el.screenRightShoulder.style.transform = `rotate(${-poseObj.rShoulder}deg)`;
+                el.screenRightElbow.style.transform = `rotate(${-poseObj.rElbow}deg)`;
+            }
+        }
+
+        function applyPose(poseId, charLabel = 'ー', stepInfo = null) {
+            clearTimeout(state.swingTimerId);
+            state.currentPoseId = poseId;
+            state.currentCharLabel = charLabel;
+            state.currentStepInfo = stepInfo;
+
+            const pose = POSES[poseId] || POSES['GENSHI'];
+            const isQuizConcealed = (state.activeTab === 'quiz' && !state.quizAnswered);
+
+            // ステータスUI更新（クイズ未解答時は「？」のみ表示し原画情報を隠す）
+            el.displayChar.textContent = isQuizConcealed ? '？' : charLabel;
+            el.displayPoseBadge.textContent = pose.shortName;
+            el.displayPoseName.textContent = pose.name;
+            el.displayPoseDesc.textContent = pose.desc;
+
+            if (stepInfo) {
+                el.stepBadge.classList.remove('hidden');
+                el.stepBadge.textContent = `${stepInfo.current} / ${stepInfo.total}`;
+            } else {
+                el.stepBadge.classList.add('hidden');
+            }
+
+            if (poseId === '11') {
+                const readyDuration = Math.round(240 / state.speed);
+                setArmAngles(POSES['11_READY'], readyDuration);
+                state.swingTimerId = setTimeout(() => {
+                    setArmAngles(POSES['11'], Math.round(340 / state.speed));
+                }, readyDuration + 60);
+            } else {
+                setArmAngles(pose);
+            }
+        }
+
+        function buildTimeline(chars) {
+            const timeline = [];
+            chars.forEach((char, charIdx) => {
+                const poses = getPoseSequenceForChar(char);
+                if (!poses) return;
+
+                timeline.push({
+                    char: char,
+                    poseId: 'GENSHI',
+                    isRest: true,
+                    charIdx: charIdx,
+                    poseSequence: poses,
+                    poseSeqIdx: -1
+                });
+
+                poses.forEach((pId, pIdx) => {
+                    timeline.push({
+                        char: char,
+                        poseId: pId,
+                        isRest: false,
+                        charIdx: charIdx,
+                        poseSequence: poses,
+                        poseSeqIdx: pIdx
+                    });
+                });
+            });
+
+            if (timeline.length > 0) {
+                timeline.push({
+                    char: '完了',
+                    poseId: 'GENSHI',
+                    isRest: true,
+                    charIdx: -1,
+                    poseSequence: [],
+                    poseSeqIdx: -1
+                });
+            }
+            return timeline;
+        }
+
+        function renderSequencePills(step) {
+            if (!step || !step.poseSequence || step.poseSequence.length === 0) {
+                el.sequencePills.innerHTML = `<span class="text-xs font-bold text-slate-500">原姿（待機・文字区切り）</span>`;
+                return;
+            }
+
+            const html = step.poseSequence.map((pId, idx) => {
+                const pName = POSES[pId]?.shortName || pId;
+                const isActive = idx === step.poseSeqIdx;
+                const isDone = idx < step.poseSeqIdx;
+                let badgeClass = 'bg-slate-100 text-slate-500 border-slate-200';
+                if (isActive) {
+                    badgeClass = 'bg-blue-600 text-white border-blue-600 scale-105 shadow-sm';
+                } else if (isDone) {
+                    badgeClass = 'bg-blue-50 text-blue-700 border-blue-200';
+                }
+                return `
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border transition ${badgeClass}">
+                            ${pName}
+                        </span>
+                        ${idx < step.poseSequence.length - 1 ? '<span class="text-slate-300 text-xs">→</span>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            el.sequencePills.innerHTML = `
+                <span class="text-xs font-black text-slate-800 mr-1 shrink-0">「${step.char}」:</span>
+                ${html}
+            `;
+        }
+
+        function highlightQueueChar(activeCharIdx) {
+            const badges = el.charQueue.querySelectorAll('.queue-char-badge');
+            badges.forEach((b, idx) => {
+                if (idx === activeCharIdx) {
+                    b.classList.add('bg-amber-400', 'text-slate-950', 'border-amber-500', 'scale-110', 'shadow');
+                    b.classList.remove('bg-white', 'text-slate-700', 'border-slate-300');
+                } else {
+                    b.classList.remove('bg-amber-400', 'text-slate-950', 'border-amber-500', 'scale-110', 'shadow');
+                    b.classList.add('bg-white', 'text-slate-700', 'border-slate-300');
+                }
+            });
+        }
+
+        function executeTimelineStep(idx) {
+            const step = state.timeline[idx];
+            if (!step) return;
+            const stepInfo = !step.isRest
+                ? { current: step.poseSeqIdx + 1, total: step.poseSequence.length }
+                : null;
+
+            applyPose(step.poseId, step.char, stepInfo);
+            renderSequencePills(step);
+            highlightQueueChar(step.charIdx);
+        }
+
+        function playNextStep() {
+            if (!state.isPlaying || state.isPaused) return;
+
+            if (state.currentTimelineIdx >= state.timeline.length) {
+                stopPlayback(false);
+                return;
+            }
+
+            const step = state.timeline[state.currentTimelineIdx];
+            executeTimelineStep(state.currentTimelineIdx);
+
+            const baseDuration = step.isRest ? 520 : (step.poseId === '11' ? 1150 : 960);
+            const intervalMs = Math.round(baseDuration / state.speed);
+
+            state.currentTimelineIdx++;
+            state.timerId = setTimeout(playNextStep, intervalMs);
+        }
+
+        function startPlayback(chars, startFromCharIdx = 0) {
+            clearTimeout(state.timerId);
+            clearTimeout(state.swingTimerId);
+            if (!chars || chars.length === 0) return;
+
+            state.timeline = buildTimeline(chars);
+            let startIdx = 0;
+            if (startFromCharIdx > 0) {
+                const found = state.timeline.findIndex(item => item.charIdx === startFromCharIdx);
+                if (found !== -1) startIdx = found;
+            }
+
+            state.currentTimelineIdx = startIdx;
+            state.isPlaying = true;
+            state.isPaused = false;
+
+            updateControlButtons();
+            playNextStep();
+        }
+
+        function stepForwardOnce() {
+            clearTimeout(state.timerId);
+            clearTimeout(state.swingTimerId);
+
+            if (state.timeline.length === 0 || state.currentTimelineIdx >= state.timeline.length) {
+                const chars = normalizeInputText(el.textInput.value);
+                if (chars.length === 0) return;
+                state.timeline = buildTimeline(chars);
+                state.currentTimelineIdx = 0;
+            }
+
+            state.isPlaying = true;
+            state.isPaused = true;
+            updateControlButtons();
+
+            executeTimelineStep(state.currentTimelineIdx);
+            state.currentTimelineIdx++;
+
+            if (state.currentTimelineIdx >= state.timeline.length) {
+                state.isPlaying = false;
+                state.isPaused = false;
+                updateControlButtons();
+            }
+        }
+
+        function togglePause() {
+            if (!state.isPlaying) return;
+            state.isPaused = !state.isPaused;
+            updateControlButtons();
+
+            if (!state.isPaused) {
+                playNextStep();
+            } else {
+                clearTimeout(state.timerId);
+            }
+        }
+
+        function stopPlayback(resetToGenshi = true) {
+            clearTimeout(state.timerId);
+            clearTimeout(state.swingTimerId);
+            if (state.zeroSpinRafId) {
+                cancelAnimationFrame(state.zeroSpinRafId);
+                state.zeroSpinRafId = null;
+            }
+            state.isPlaying = false;
+            state.isPaused = false;
+            state.currentTimelineIdx = 0;
+            updateControlButtons();
+            highlightQueueChar(-1);
+
+            if (resetToGenshi) {
+                applyPose('GENSHI', 'ー', null);
+                el.sequencePills.innerHTML = `<span class="text-xs text-slate-400">待機中（原姿）</span>`;
+            }
+        }
+
+        function updateControlButtons() {
+            el.btnPause.disabled = !state.isPlaying;
+            if (state.isPaused) {
+                el.btnPause.innerHTML = `
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <span>再開</span>
+                `;
+            } else {
+                el.btnPause.innerHTML = `
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                    <span>一時停止</span>
+                `;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. イベントリスナー & ミニチュアSVG付き一覧表の生成
+         * ============================================================================
+         */
+        el.viewBtn.addEventListener('click', () => {
+            state.isBackView = !state.isBackView;
+            updateCharacterAppearance();
+            applyPose(state.currentPoseId, state.currentCharLabel, state.currentStepInfo);
+            renderKihonCards();
+        });
+
+        el.btnPlay.addEventListener('click', () => {
+            if (state.isPlaying && state.isPaused) {
+                togglePause();
+                return;
+            }
+            const chars = normalizeInputText(el.textInput.value);
+            if (chars.length === 0) return;
+            startPlayback(chars, 0);
+        });
+
+        el.btnPause.addEventListener('click', togglePause);
+        el.btnStep.addEventListener('click', stepForwardOnce);
+        el.btnStop.addEventListener('click', () => stopPlayback(true));
+
+        el.speedSlider.addEventListener('input', (e) => {
+            state.speed = parseFloat(e.target.value);
+            el.speedValue.textContent = `${state.speed.toFixed(2).replace(/\.00$/, '.0')}x`;
+        });
+
+        function refreshCharQueue() {
+            const chars = normalizeInputText(el.textInput.value);
+            state.timeline = [];
+            state.currentTimelineIdx = 0;
+
+            if (chars.length === 0) {
+                el.charQueue.innerHTML = `<span class="text-xs text-slate-400">有効な文字がありません</span>`;
+                return;
+            }
+            el.charQueue.innerHTML = chars.map((ch, idx) => `
+                <button type="button" data-idx="${idx}"
+                    class="queue-char-badge bg-white hover:bg-blue-50 text-slate-700 border border-slate-300 font-bold w-8 h-8 rounded-lg text-sm transition flex items-center justify-center">
+                    ${ch}
+                </button>
+            `).join('');
+
+            el.charQueue.querySelectorAll('.queue-char-badge').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.idx, 10);
+                    startPlayback(chars, idx);
+                });
+            });
+        }
+
+        el.textInput.addEventListener('input', refreshCharQueue);
+        document.getElementById('btn-clear-text').addEventListener('click', () => {
+            el.textInput.value = '';
+            refreshCharQueue();
+            stopPlayback(true);
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                el.textInput.value = btn.dataset.text;
+                refreshCharQueue();
+                const chars = normalizeInputText(el.textInput.value);
+                startPlayback(chars, 0);
+            });
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                state.activeTab = target;
+
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                    b.classList.add('text-slate-600');
+                });
+                btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                btn.classList.remove('text-slate-600');
+
+                document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+                document.getElementById(`panel-${target}`).classList.remove('hidden');
+
+                // 五十音・原画一覧タブ(chart)のときは「もう一度見る」ボタンを表示、それ以外は非表示
+                const btnChartReplay = document.getElementById('btn-chart-replay');
+                if (target === 'chart') {
+                    btnChartReplay.classList.remove('hidden');
+                } else {
+                    btnChartReplay.classList.add('hidden');
+                }
+
+                if (target === 'quiz') {
+                    initNewQuizQuestion();
+                } else {
+                    syncQuizSpoilerVisibility();
+                    applyPose(state.currentPoseId, state.currentCharLabel, state.currentStepInfo);
+                }
+            });
+        });
+
+        function createMiniPoseSvg(pose) {
+            let leftS, leftE, leftColor, leftStroke, leftSpin;
+            let rightS, rightE, rightColor, rightStroke, rightSpin;
+
+            if (!state.isBackView) {
+                leftS = pose.rShoulder; leftE = pose.rElbow; leftColor = '#ef4444'; leftStroke = '#b91c1c'; leftSpin = !!pose.isZeroSpin;
+                rightS = pose.lShoulder; rightE = pose.lElbow; rightColor = '#ffffff'; rightStroke = '#64748b'; rightSpin = false;
+            } else {
+                leftS = -pose.lShoulder; leftE = -pose.lElbow; leftColor = '#ffffff'; leftStroke = '#64748b'; leftSpin = false;
+                rightS = -pose.rShoulder; rightE = -pose.rElbow; rightColor = '#ef4444'; rightStroke = '#b91c1c'; rightSpin = !!pose.isZeroSpin;
+            }
+
+            const leftSpinOverlay = leftSpin ? `<circle cx="42" cy="35" r="16" fill="none" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="3 2" />` : '';
+            const rightSpinOverlay = rightSpin ? `<circle cx="58" cy="35" r="16" fill="none" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="3 2" />` : '';
+
+            return `
+                <svg viewBox="0 0 100 90" class="w-14 h-12 mx-auto overflow-visible">
+                    <circle cx="50" cy="24" r="6.5" fill="${state.isBackView ? '#1e293b' : '#fed7aa'}" />
+                    <rect x="42" y="32" width="16" height="24" rx="4" fill="#2563eb" />
+                    <rect x="44" y="56" width="5" height="18" rx="2" fill="#1e293b" />
+                    <rect x="51" y="56" width="5" height="18" rx="2" fill="#1e293b" />
+                    <g style="transform-origin: 42px 35px; transform: rotate(${leftS}deg);">
+                        <line x1="42" y1="35" x2="42" y2="23" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" />
+                        <g style="transform-origin: 42px 23px; transform: rotate(${leftE}deg);">
+                            <line x1="42" y1="23" x2="42" y2="2" stroke="#78350f" stroke-width="2" stroke-linecap="round" />
+                            <rect x="31" y="2" width="11" height="9" fill="${leftColor}" stroke="${leftStroke}" stroke-width="0.8" />
+                            ${leftSpinOverlay}
+                        </g>
+                    </g>
+                    <g style="transform-origin: 58px 35px; transform: rotate(${rightS}deg);">
+                        <line x1="58" y1="35" x2="58" y2="23" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" />
+                        <g style="transform-origin: 58px 23px; transform: rotate(${rightE}deg);">
+                            <line x1="58" y1="23" x2="58" y2="2" stroke="#78350f" stroke-width="2" stroke-linecap="round" />
+                            <rect x="58" y="2" width="11" height="9" fill="${rightColor}" stroke="${rightStroke}" stroke-width="0.8" />
+                            ${rightSpinOverlay}
+                        </g>
+                    </g>
+                </svg>
+            `;
+        }
+
+        function renderKihonCards() {
+            const kihonKeys = ['GENSHI', '0', '1', '2', 'R2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
+            const kihonGrid = document.getElementById('kihon-grid');
+            kihonGrid.innerHTML = kihonKeys.map(key => {
+                const p = POSES[key];
+                return `
+                    <button type="button" data-pose="${key}"
+                        class="kihon-pose-btn bg-sky-50/70 hover:bg-blue-50 active:scale-95 border border-slate-200 hover:border-blue-400 rounded-xl p-1.5 text-center transition flex flex-col items-center justify-between">
+                        ${createMiniPoseSvg(p)}
+                        <div class="text-xs font-black text-slate-800 mt-0.5">${p.shortName}</div>
+                    </button>
+                `;
+            }).join('');
+
+            kihonGrid.querySelectorAll('.kihon-pose-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    stopPlayback(false);
+                    const poseKey = btn.dataset.pose;
+                    // 再生ボタンや「もう一度見る」で再実行できるように直近の選択を保持
+                    state.lastSelectedChartPoseKey = poseKey;
+                    state.lastSelectedChartChar = null;
+
+                    applyPose(poseKey, POSES[poseKey].shortName, null);
+                    el.sequencePills.innerHTML = `<span class="text-xs font-bold text-blue-700">単発ポーズ表示：${POSES[poseKey].name}</span>`;
+                });
+            });
+        }
+
+        function initCharts() {
+            renderKihonCards();
+
+            const seionLayout = [
+                'ア', 'イ', 'ウ', 'エ', 'オ',
+                'カ', 'キ', 'ク', 'ケ', 'コ',
+                'サ', 'シ', 'ス', 'セ', 'ソ',
+                'タ', 'チ', 'ツ', 'テ', 'ト',
+                'ナ', 'ニ', 'ヌ', 'ネ', 'ノ',
+                'ハ', 'ヒ', 'フ', 'ヘ', 'ホ',
+                'マ', 'ミ', 'ム', 'メ', 'モ',
+                'ヤ', null, 'ユ', null, 'ヨ',
+                'ラ', 'リ', 'ル', 'レ', 'ロ',
+                'ワ', 'ヲ', 'ン', 'ー', null
+            ];
+
+            const seionGrid = document.getElementById('kana-grid-seion');
+            seionGrid.innerHTML = seionLayout.map(ch => {
+                if (!ch) return `<div></div>`;
+                const seq = KANA_DICTIONARY[ch].map(id => POSES[id].shortName).join('→');
+                return `
+                    <button type="button" data-char="${ch}"
+                        class="kana-char-btn bg-white hover:bg-blue-50 active:scale-95 border border-slate-200 hover:border-blue-400 rounded-xl py-2 px-1 flex flex-col items-center transition">
+                        <span class="text-base font-black text-slate-900">${ch}</span>
+                        <span class="text-[10px] text-slate-500 font-medium tracking-tighter">${seq}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const dakuonChars = Object.keys(DAKUON_MAP);
+            const dakuonGrid = document.getElementById('kana-grid-dakuon');
+            dakuonGrid.innerHTML = dakuonChars.map(ch => {
+                const [base, mark] = DAKUON_MAP[ch];
+                return `
+                    <button type="button" data-char="${ch}"
+                        class="kana-char-btn bg-white hover:bg-blue-50 active:scale-95 border border-slate-200 hover:border-blue-400 rounded-xl py-2 px-1 flex flex-col items-center transition">
+                        <span class="text-base font-black text-slate-900">${ch}</span>
+                        <span class="text-[10px] text-slate-500">${base}→原姿→${mark === '13' ? '第13' : '第14'}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const numChars = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+            const numGrid = document.getElementById('kana-grid-number');
+            numGrid.innerHTML = numChars.map(ch => {
+                const seq = NUMBER_DICTIONARY[ch].map(id => POSES[id].shortName).join('→');
+                return `
+                    <button type="button" data-char="${ch}"
+                        class="kana-char-btn bg-white hover:bg-blue-50 active:scale-95 border border-slate-200 hover:border-blue-400 rounded-xl py-2.5 px-1 flex flex-col items-center transition">
+                        <span class="text-base font-black text-slate-900">${ch}</span>
+                        <span class="text-[10px] text-slate-500">${seq}</span>
+                    </button>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.kana-char-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const ch = btn.dataset.char;
+                    state.lastSelectedChartChar = ch;
+                    state.lastSelectedChartPoseKey = null;
+                    startPlayback([ch], 0);
+                });
+            });
+
+            // 五十音タブ用の「もう一度見る」ボタンの挙動設定
+            document.getElementById('btn-chart-replay').addEventListener('click', () => {
+                if (state.lastSelectedChartChar) {
+                    startPlayback([state.lastSelectedChartChar], 0);
+                } else if (state.lastSelectedChartPoseKey) {
+                    stopPlayback(false);
+                    const pKey = state.lastSelectedChartPoseKey;
+                    applyPose(pKey, POSES[pKey].shortName, null);
+                } else {
+                    // 何も選択されていない場合はデフォルトで「ア」を再生
+                    startPlayback(['ア'], 0);
+                }
+            });
+
+            document.querySelectorAll('.chart-filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const f = btn.dataset.filter;
+                    document.querySelectorAll('.chart-filter-btn').forEach(b => {
+                        b.classList.remove('bg-blue-600', 'text-white');
+                        b.classList.add('bg-slate-100', 'text-slate-600');
+                    });
+                    btn.classList.add('bg-blue-600', 'text-white');
+                    btn.classList.remove('bg-slate-100', 'text-slate-600');
+
+                    seionGrid.classList.add('hidden');
+                    dakuonGrid.classList.add('hidden');
+                    numGrid.classList.add('hidden');
+
+                    const targetGrid = document.getElementById(`kana-grid-${f}`);
+                    targetGrid.classList.remove('hidden');
+                    targetGrid.classList.add('grid');
+                });
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 5. 解読クイズモードロジック（ステップ式：解答前は解説を隠蔽、解答後に解説表示）
+         * ============================================================================
+         */
+        function initNewQuizQuestion() {
+            state.quizAnswered = false;
+            syncQuizSpoilerVisibility();
+
+            // 前回の判定・解説カードを完全に隠す
+            const resultContainer = document.getElementById('quiz-result-container');
+            resultContainer.classList.add('hidden');
+
+            const level = document.getElementById('quiz-level').value;
+            let pool = Object.keys(KANA_DICTIONARY).filter(c => c !== 'ー');
+            if (level === 'all') {
+                pool = [...pool, ...Object.keys(DAKUON_MAP), ...Object.keys(NUMBER_DICTIONARY)];
+            }
+
+            const answer = pool[Math.floor(Math.random() * pool.length)];
+            state.quizAnswer = answer;
+
+            const choices = new Set([answer]);
+            while (choices.size < 4) {
+                const candidate = pool[Math.floor(Math.random() * pool.length)];
+                choices.add(candidate);
+            }
+            const shuffled = Array.from(choices).sort(() => Math.random() - 0.5);
+
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = shuffled.map(ch => `
+                <button type="button" data-choice="${ch}"
+                    class="quiz-choice-btn bg-slate-50 hover:bg-blue-50 border-2 border-slate-200 hover:border-blue-400 rounded-2xl py-4 text-2xl font-black text-slate-800 transition active:scale-95">
+                    ${ch}
+                </button>
+            `).join('');
+
+            optionsContainer.querySelectorAll('.quiz-choice-btn').forEach(btn => {
+                btn.addEventListener('click', () => handleQuizAnswer(btn.dataset.choice, btn));
+            });
+
+            playQuizSignal();
+        }
+
+        function playQuizSignal() {
+            if (!state.quizAnswer) return;
+            syncQuizSpoilerVisibility();
+            startPlayback([state.quizAnswer], 0);
+        }
+
+        function handleQuizAnswer(selected, btnEl) {
+            if (state.quizAnswered) return;
+            state.quizAnswered = true;
+
+            // 解答した瞬間に画像下の解説・原画番号表示を解放
+            syncQuizSpoilerVisibility();
+            el.displayChar.textContent = state.quizAnswer;
+            applyPose(state.currentPoseId, state.quizAnswer, state.currentStepInfo);
+
+            const isCorrect = selected === state.quizAnswer;
+            const resultContainer = document.getElementById('quiz-result-container');
+            const feedbackEl = document.getElementById('quiz-feedback');
+            const expSeqEl = document.getElementById('quiz-exp-sequence');
+            const expDetailsEl = document.getElementById('quiz-exp-details');
+
+            document.querySelectorAll('.quiz-choice-btn').forEach(b => {
+                b.disabled = true;
+                if (b.dataset.choice === state.quizAnswer) {
+                    b.classList.remove('bg-slate-50', 'border-slate-200');
+                    b.classList.add('bg-emerald-100', 'border-emerald-500', 'text-emerald-900');
+                }
+            });
+
+            if (isCorrect) {
+                state.quizScore++;
+                document.getElementById('quiz-score').textContent = state.quizScore;
+                feedbackEl.textContent = `⭕ 正解！「${state.quizAnswer}」です！`;
+                feedbackEl.className = 'rounded-xl p-3.5 text-center font-black text-base bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-sm';
+            } else {
+                state.quizScore = 0;
+                document.getElementById('quiz-score').textContent = state.quizScore;
+                btnEl.classList.remove('bg-slate-50', 'border-slate-200');
+                btnEl.classList.add('bg-rose-100', 'border-rose-500', 'text-rose-900');
+                feedbackEl.textContent = `❌ 不正解… 正解は「${state.quizAnswer}」でした`;
+                feedbackEl.className = 'rounded-xl p-3.5 text-center font-black text-base bg-rose-100 text-rose-900 border border-rose-300 shadow-sm';
+            }
+
+            // 詳細解説カードの組み立て
+            const seqIds = getPoseSequenceForChar(state.quizAnswer) || [];
+            expSeqEl.textContent = seqIds.map(id => POSES[id].name).join(' → ');
+            expDetailsEl.innerHTML = seqIds.map((id, idx) => {
+                const pose = POSES[id];
+                return `
+                    <li class="flex items-start gap-2">
+                        <span class="bg-slate-200 text-slate-800 font-black px-1.5 py-0.5 rounded text-[11px] shrink-0">${idx + 1}画目</span>
+                        <div>
+                            <span class="font-bold text-slate-900">${pose.name}：</span>
+                            <span>${pose.desc}</span>
+                        </div>
+                    </li>
+                `;
+            }).join('');
+
+            // 判定バナー・解説カード・次の問題へボタンを表示
+            resultContainer.classList.remove('hidden');
+        }
+
+        document.getElementById('btn-quiz-replay').addEventListener('click', playQuizSignal);
+        document.getElementById('btn-stage-quiz-replay').addEventListener('click', playQuizSignal);
+        document.getElementById('btn-quiz-next').addEventListener('click', initNewQuizQuestion);
+        document.getElementById('quiz-level').addEventListener('change', initNewQuizQuestion);
+
+        // 初期化実行
+        window.addEventListener('DOMContentLoaded', () => {
+            updateCharacterAppearance();
+            applyPose('GENSHI', 'ー', null);
+            refreshCharQueue();
+            initCharts();
+        });
+    </script>
+</body>
+</html>
